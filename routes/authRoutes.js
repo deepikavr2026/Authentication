@@ -52,3 +52,92 @@ router.post('/register',async(req,res,next)=>{
         next(error);
     }
 })
+
+//login
+router.post('/login',async(req,res,next)=>{
+    try{
+        const {username,password}=req.body;
+        if(typeof username !=='string' || typeof password !=='string'){
+            return res.status(400).json({
+                message:"Username and password required"
+            })
+        }
+        const user=await User.findOne({
+            username:username.trim()
+        }).select('+password');
+
+        if(!user){
+            return res.status(401).json({
+                message:"Invalid username or password"
+            })
+        }
+        //compare password
+        const isMatch=await bcrypt.compare(password,user.password);
+        if(!isMatch){
+            return res.status(401).json({
+                message:"Invalid username or password"
+            })
+        }
+
+        //create new session
+        req.session.regenerate((error)=>{
+            if(error){
+                return next(error)
+            }
+            req.session.userId=user._id.toString();
+            req.session.save((error)=>{
+                if(error){
+                    return next(error)
+                }
+                res.json({
+                    message:"Login successful",
+                    username:user.username 
+                })
+            })
+        })
+    }catch(error){
+        next(error)
+    }
+})
+
+//get logged-in user
+router.get('/getUser',async(req,res,next)=>{
+    try{
+        if(!req.session.userId){
+            return res.status(401).json({
+                message:"Please Login"
+            })
+        }
+        const user=await User.findById(req.session.userId);
+        if(!user){
+            return res.status(401).json({
+                message:"User not found"
+            })
+        }
+        res.json({
+            username:user.username
+        })
+    }catch(error){
+        next(error)
+    }
+})
+
+//logout
+router.post('/logout',(req,res,next)=>{
+    req.session.destroy((error)=>{
+        if(error){
+            return next(error)
+        }
+        res.clearCookie('connect.sid',{
+            httpOnly:true,
+            sameSite:'lax',
+            path:'/'
+        })
+        res.json({
+            message:"Logged out successfully"
+        })
+    })
+})
+
+
+export default router;
